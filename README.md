@@ -20,7 +20,15 @@ It's a single native Rust binary for macOS and Linux.
 
 ## Install
 
-Prebuilt binaries for Linux (x86_64, ARM64) and macOS (Intel, Apple Silicon) are attached to each [release](https://github.com/ericwb/mempig/releases):
+With [Homebrew](https://brew.sh) on macOS or Linux:
+
+```sh
+brew install ericwb/tap/mempig
+```
+
+Upgrade later with `brew upgrade mempig`.
+
+Or download a prebuilt binary. Binaries for Linux (x86_64, ARM64) and macOS (Intel, Apple Silicon) are attached to each [release](https://github.com/ericwb/mempig/releases):
 
 ```sh
 tar -xzf mempig-*.tar.gz && cp mempig-*/mempig ~/.local/bin/
