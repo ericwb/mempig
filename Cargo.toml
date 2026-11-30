@@ -1,6 +1,8 @@
 [package]
 name = "mempig"
-version = "0.1.0"
+# Placeholder: the real version comes from the release tag (see the release
+# workflow and the Homebrew formula). Don't bump this by hand.
+version = "0.0.0-dev"
 edition = "2024"
 rust-version = "1.85"
 description = "Show total and used memory, and the processes hogging it."
