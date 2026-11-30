@@ -62,3 +62,5 @@ Pig snouts mark heavy hitters: 🐷 at 2% or more of RAM, 🐷🐷 at 5% or more
 "Used" memory uses the same formula as Activity Monitor on macOS (app + wired + compressed) and `MemTotal − MemAvailable` on Linux. On macOS, ordinary users can't read the stats of other users' processes (for example WindowServer). mempig hides them, says how many it hid, and shows them when run with `sudo mempig`.
 
 Set `NO_COLOR` or pass `--no-color` to turn off colors.
+
+Run `mempig --help` for the full reference, or `man mempig` if you installed with Homebrew. The man pages are also in [`man/`](man/).

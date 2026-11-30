@@ -86,7 +86,7 @@ jobs:
         run: |
           name="mempig-${TAG:-$(git rev-parse --short HEAD)}-${{ matrix.target }}"
           mkdir -p "dist/$name"
-          cp "target/${{ matrix.target }}/release/mempig" README.md LICENSE "dist/$name/"
+          cp "target/${{ matrix.target }}/release/mempig" README.md LICENSE man/*.1 "dist/$name/"
           tar -C dist -czf "dist/$name.tar.gz" "$name"
           (cd dist && shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256")
           echo "files=dist/$name.tar.gz dist/$name.tar.gz.sha256" >> "$GITHUB_OUTPUT"

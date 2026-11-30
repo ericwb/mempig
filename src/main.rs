@@ -15,11 +15,66 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 // ------------------------------------------------------------------ CLI
 
+// NOTES and EXAMPLES appear after `--help` (not `-h`) and in the man page.
+const NOTES: &[&str] = &[
+    "Pig snouts mark heavy hitters: one at 2% or more of RAM, two at 5% or more, \
+     three at 10% or more.",
+    "\"Used\" memory uses the same formula as Activity Monitor on macOS \
+     (app + wired + compressed) and MemTotal - MemAvailable on Linux.",
+    "On macOS, ordinary users can't read the stats of other users' processes \
+     (for example WindowServer). mempig hides them, says how many it hid, and \
+     shows them when run with sudo.",
+    "Set NO_COLOR or pass --no-color to turn off colors.",
+];
+
+const EXAMPLES: &[(&str, &str)] = &[
+    ("mempig -n 25", "Show the top 25"),
+    ("mempig -g -w", "Group by app, refreshing every 2 seconds"),
+    (
+        "mempig -f node",
+        "Only processes whose name contains \"node\"",
+    ),
+    (
+        "mempig kill 1234",
+        "Kill PID 1234 with SIGTERM (asks first)",
+    ),
+    (
+        "mempig kill Slack -9 -y",
+        "SIGKILL every Slack process without asking",
+    ),
+];
+
+fn after_long_help() -> String {
+    let mut out = String::new();
+    for note in NOTES {
+        let mut line = String::new();
+        for word in note.split_whitespace() {
+            if !line.is_empty() && line.len() + 1 + word.len() > 79 {
+                out += &line;
+                out.push('\n');
+                line.clear();
+            }
+            if !line.is_empty() {
+                line.push(' ');
+            }
+            line += word;
+        }
+        out += &line;
+        out += "\n\n";
+    }
+    out += "Examples:";
+    for (cmd, what) in EXAMPLES {
+        out += &format!("\n  {cmd:<25} {what}");
+    }
+    out
+}
+
 #[derive(Parser)]
 #[command(
     name = "mempig",
     version,
     about = "Show total and used memory, and the processes hogging it.",
+    after_long_help = after_long_help(),
     args_conflicts_with_subcommands = true
 )]
 struct Cli {
@@ -768,5 +823,86 @@ mod tests {
         assert!(m.total > 0);
         assert!(m.used > 0 && m.used <= m.total);
         assert!(m.swap_used <= m.swap_total || m.swap_total == 0);
+    }
+
+    /// The pages in man/, generated from the CLI definition: mempig.1 plus one
+    /// per subcommand (e.g. mempig-kill.1). Returns (file name, contents).
+    fn man_pages() -> Vec<(String, String)> {
+        use clap::CommandFactory;
+        use clap_mangen::Man;
+        use roff::{Roff, bold, roman};
+
+        fn render(f: impl Fn(&mut Vec<u8>) -> io::Result<()>) -> String {
+            let mut buf = Vec::new();
+            f(&mut buf).unwrap();
+            String::from_utf8(buf).unwrap()
+        }
+
+        // Leave the version out so version bumps don't require regenerating,
+        // and drop `help`, which would point at a page that doesn't exist.
+        let mut cmd = Cli::command().version(None).disable_help_subcommand(true);
+        cmd.build();
+
+        // clap_mangen would put after_long_help under a generic EXTRA heading;
+        // render NOTES and EXAMPLES as proper sections instead.
+        let man = Man::new(cmd.clone());
+        let mut main = String::new();
+        main += &render(|w| man.render_title(w));
+        main += &render(|w| man.render_name_section(w));
+        main += &render(|w| man.render_synopsis_section(w));
+        main += &render(|w| man.render_description_section(w));
+        main += &render(|w| man.render_options_section(w));
+        main += &render(|w| man.render_subcommands_section(w));
+        let mut roff = Roff::new();
+        roff.control("SH", ["NOTES"]);
+        for note in NOTES {
+            roff.control("PP", []).text([roman(*note)]);
+        }
+        roff.control("SH", ["EXAMPLES"]);
+        for (example, what) in EXAMPLES {
+            roff.control("TP", [])
+                .text([bold(*example)])
+                .text([roman(*what)]);
+        }
+        main += &roff.render();
+
+        let mut pages = vec![(man.get_filename(), main)];
+        for sub in cmd.get_subcommands().filter(|s| !s.is_hide_set()) {
+            let man = Man::new(sub.clone());
+            pages.push((man.get_filename(), render(|w| man.render(w))));
+        }
+        pages
+    }
+
+    /// Fails if man/ is stale; regenerate with
+    /// `MEMPIG_UPDATE_MAN=1 cargo test man_pages` and commit the result.
+    #[test]
+    fn man_pages_are_up_to_date() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("man");
+        let pages = man_pages();
+        if std::env::var_os("MEMPIG_UPDATE_MAN").is_some() {
+            std::fs::create_dir_all(&dir).unwrap();
+            for entry in std::fs::read_dir(&dir).unwrap() {
+                std::fs::remove_file(entry.unwrap().path()).unwrap();
+            }
+            for (name, page) in &pages {
+                std::fs::write(dir.join(name), page).unwrap();
+            }
+        }
+        let mut committed: Vec<String> = std::fs::read_dir(&dir)
+            .map(|d| {
+                d.map(|e| e.unwrap().file_name().into_string().unwrap())
+                    .collect()
+            })
+            .unwrap_or_default();
+        committed.sort();
+        let mut expected: Vec<String> = pages.iter().map(|(n, _)| n.clone()).collect();
+        expected.sort();
+        let hint = "run `MEMPIG_UPDATE_MAN=1 cargo test man_pages` and commit man/";
+        assert_eq!(committed, expected, "man/ has the wrong files; {hint}");
+        for (name, page) in &pages {
+            let on_disk = std::fs::read_to_string(dir.join(name)).unwrap();
+            assert!(on_disk == *page, "man/{name} is out of date; {hint}");
+        }
     }
 }

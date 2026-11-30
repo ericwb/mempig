@@ -1,0 +1,72 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH mempig 1  "mempig " 
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SH NAME
+mempig \- Show total and used memory, and the processes hogging it.
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SH SYNOPSIS
+\fBmempig\fR [\fB\-n\fR|\fB\-\-num\fR] [\fB\-g\fR|\fB\-\-group\fR] [\fB\-u\fR|\fB\-\-user\fR] [\fB\-f\fR|\fB\-\-filter\fR] [\fB\-w\fR|\fB\-\-watch\fR] [\fB\-\-no\-color\fR] [\fB\-h\fR|\fB\-\-help\fR] [\fIsubcommands\fR]
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SH DESCRIPTION
+Show total and used memory, and the processes hogging it.
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SH OPTIONS
+.TP
+\fB\-n\fR, \fB\-\-num\fR \fI<NUM>\fR [default: 10]
+How many pigs to show
+.TP
+\fB\-g\fR, \fB\-\-group\fR
+Group processes by app name (e.g. all Chrome helpers together)
+.TP
+\fB\-u\fR, \fB\-\-user\fR
+Only show your own processes
+.TP
+\fB\-f\fR, \fB\-\-filter\fR \fI<TEXT>\fR
+Only show processes whose name contains this text (case\-insensitive)
+.TP
+\fB\-w\fR, \fB\-\-watch\fR [\fI<SECS>\fR]
+Refresh continuously, every SECS seconds
+.TP
+\fB\-\-no\-color\fR
+Disable colors
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help (see a summary with \*(Aq\-h\*(Aq)
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SH SUBCOMMANDS
+.TP
+mempig\-kill(1)
+Kill a pig by PID or by process/app name (asks first)
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SH NOTES
+.PP
+Pig snouts mark heavy hitters: one at 2% or more of RAM, two at 5% or more, three at 10% or more.
+.PP
+"Used" memory uses the same formula as Activity Monitor on macOS (app + wired + compressed) and MemTotal \- MemAvailable on Linux.
+.PP
+On macOS, ordinary users can\*(Aqt read the stats of other users\*(Aq processes (for example WindowServer). mempig hides them, says how many it hid, and shows them when run with sudo.
+.PP
+Set NO_COLOR or pass \-\-no\-color to turn off colors.
+.SH EXAMPLES
+.TP
+\fBmempig \-n 25\fR
+Show the top 25
+.TP
+\fBmempig \-g \-w\fR
+Group by app, refreshing every 2 seconds
+.TP
+\fBmempig \-f node\fR
+Only processes whose name contains "node"
+.TP
+\fBmempig kill 1234\fR
+Kill PID 1234 with SIGTERM (asks first)
+.TP
+\fBmempig kill Slack \-9 \-y\fR
+SIGKILL every Slack process without asking

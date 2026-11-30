@@ -1,0 +1,22 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH mempig-kill 1  "kill " 
+.SH NAME
+mempig\-kill \- Kill a pig by PID or by process/app name (asks first)
+.SH SYNOPSIS
+\fBmempig kill\fR [\fB\-9\fR|\fB\-\-force\fR] [\fB\-y\fR|\fB\-\-yes\fR] [\fB\-h\fR|\fB\-\-help\fR] <\fITARGET\fR> 
+.SH DESCRIPTION
+Kill a pig by PID or by process/app name (asks first)
+.SH OPTIONS
+.TP
+\fB\-9\fR, \fB\-\-force\fR
+Use SIGKILL instead of SIGTERM
+.TP
+\fB\-y\fR, \fB\-\-yes\fR
+Don\*(Aqt ask for confirmation
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help
+.TP
+<\fITARGET\fR>
+PID or name (e.g. "Slack", "node")
