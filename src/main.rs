@@ -291,6 +291,8 @@ fn mem_info(sys: &System) -> MemInfo {
 struct Proc {
     pid: u32,
     user: String,
+    /// The owner's user id, if we could read it.
+    uid: Option<u32>,
     rss: u64,
     cpu: f32,
     name: String,
@@ -424,6 +426,7 @@ fn processes(sys: &System, users: &Users, cpu: &CpuSampler) -> Vec<Proc> {
             Proc {
                 pid: p.pid().as_u32(),
                 user,
+                uid: p.user_id().map(|u| **u),
                 rss: p.memory(),
                 cpu: cpu.get(p.pid().as_u32(), p.cpu_usage()),
                 name,
@@ -467,12 +470,6 @@ fn group(procs: Vec<Proc>) -> Vec<Proc> {
     groups.into_values().collect()
 }
 
-fn current_user() -> String {
-    std::env::var("USER")
-        .or_else(|_| std::env::var("LOGNAME"))
-        .unwrap_or_default()
-}
-
 // ------------------------------------------------------------------ rendering
 
 fn render(args: &ViewArgs, sys: &System, users: &Users, cpu: &CpuSampler) -> String {
@@ -484,8 +481,10 @@ fn render(args: &ViewArgs, sys: &System, users: &Users, cpu: &CpuSampler) -> Str
     procs.retain(|p| p.rss > 0);
     let hidden = before - procs.len();
     if args.user {
-        let me = current_user();
-        procs.retain(|p| p.user == me);
+        // Ask the kernel who we are: $USER can be unset or wrong.
+        // SAFETY: geteuid has no preconditions.
+        let me = unsafe { libc::geteuid() };
+        procs.retain(|p| p.uid == Some(me));
     }
     if let Some(f) = &args.filter {
         let f = f.to_lowercase();
@@ -742,6 +741,7 @@ mod tests {
         Proc {
             pid,
             user: user.into(),
+            uid: None,
             rss,
             cpu,
             name: name.into(),

@@ -34,6 +34,22 @@ fn grouped_and_user_views_run() {
 }
 
 #[test]
+fn user_view_does_not_depend_on_the_environment() {
+    for user in [None, Some("no-such-user-zzz")] {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_mempig"));
+        cmd.args(["-u", "-n", "3"]).env("NO_COLOR", "1");
+        cmd.env_remove("USER").env_remove("LOGNAME");
+        if let Some(user) = user {
+            cmd.env("USER", user);
+        }
+        let out = cmd.output().expect("failed to run mempig");
+        assert!(out.status.success());
+        let text = String::from_utf8_lossy(&out.stdout);
+        assert!(text.contains("The pigs"), "USER={user:?}: {text}");
+    }
+}
+
+#[test]
 fn filter_finds_nothing_gracefully() {
     let out = mempig(&["-f", "no-such-process-zzz"]);
     assert!(out.status.success());
