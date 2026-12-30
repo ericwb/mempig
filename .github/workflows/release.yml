@@ -12,8 +12,10 @@ on:
         required: false
         default: ""
 
+# The builds only read the repository. The upload job below is the only one
+# that may write to the release.
 permissions:
-  contents: write
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
@@ -37,7 +39,7 @@ jobs:
     env:
       TAG: ${{ github.event.release.tag_name || inputs.tag }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           ref: ${{ env.TAG || github.ref }}
 
@@ -57,11 +59,12 @@ jobs:
           grep -m1 '^version' Cargo.toml
           echo "VER=$VER" >> "$GITHUB_ENV"
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
+          toolchain: stable
           targets: ${{ matrix.target }}
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: ${{ matrix.target }}
 
@@ -81,7 +84,6 @@ jobs:
           fi
 
       - name: Package
-        id: package
         shell: bash
         run: |
           name="mempig-${TAG:-$(git rev-parse --short HEAD)}-${{ matrix.target }}"
@@ -89,17 +91,35 @@ jobs:
           cp "target/${{ matrix.target }}/release/mempig" README.md LICENSE man/*.1 "dist/$name/"
           tar -C dist -czf "dist/$name.tar.gz" "$name"
           (cd dist && shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256")
-          echo "files=dist/$name.tar.gz dist/$name.tar.gz.sha256" >> "$GITHUB_OUTPUT"
           ls -l dist
 
-      - name: Upload to release
-        if: env.TAG != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$TAG" ${{ steps.package.outputs.files }} --clobber
-
       - name: Keep as workflow artifact
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: mempig-${{ matrix.target }}
           path: dist/*.tar.gz*
+          if-no-files-found: error
+
+  # Runs only when there is a release to upload to, and only once every
+  # target has built, so a release gets all of its files or none.
+  upload:
+    name: upload to release
+    needs: build
+    if: ${{ (github.event.release.tag_name || inputs.tag) != '' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Upload to release
+        run: |
+          ls -l dist
+          gh release upload "$TAG" dist/*.tar.gz dist/*.tar.gz.sha256 --clobber
