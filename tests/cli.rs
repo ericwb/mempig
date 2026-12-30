@@ -67,3 +67,18 @@ fn version_flag() {
     assert!(out.status.success());
     assert!(String::from_utf8_lossy(&out.stdout).starts_with("mempig "));
 }
+
+#[test]
+fn bad_watch_and_num_are_usage_errors() {
+    for args in [
+        &["-w", "inf"][..],
+        &["-w", "1e30"],
+        &["-w", "nan"],
+        &["-w", "-1"],
+        &["-n", "0"],
+    ] {
+        let out = mempig(args);
+        assert_eq!(out.status.code(), Some(2), "{args:?}");
+        assert!(out.stdout.is_empty(), "{args:?} should not draw anything");
+    }
+}
