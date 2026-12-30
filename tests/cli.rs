@@ -62,6 +62,38 @@ fn kill_terminates_own_child() {
 }
 
 #[test]
+fn kill_skips_a_process_that_exited_while_asking() {
+    use std::io::{Read, Write};
+    use std::process::Stdio;
+
+    let mut child = Command::new("sleep").arg("60").spawn().unwrap();
+    let mut pig = Command::new(env!("CARGO_BIN_EXE_mempig"))
+        .args(["kill", &child.id().to_string()])
+        .env("NO_COLOR", "1")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    // Wait for the question, then let the process go before answering.
+    let mut stdout = pig.stdout.take().unwrap();
+    let (mut seen, mut byte) = (Vec::new(), [0u8]);
+    while !String::from_utf8_lossy(&seen).contains("Proceed?") {
+        assert_eq!(stdout.read(&mut byte).unwrap(), 1, "no question asked");
+        seen.push(byte[0]);
+    }
+    child.kill().unwrap();
+    child.wait().unwrap();
+    pig.stdin.take().unwrap().write_all(b"y\n").unwrap();
+
+    let mut rest = String::new();
+    stdout.read_to_string(&mut rest).unwrap();
+    assert!(pig.wait().unwrap().success());
+    assert!(rest.contains("Nothing killed."), "{rest}");
+    assert!(rest.contains("1 process(es) had already exited."), "{rest}");
+    assert!(!rest.contains("Sent SIGTERM"), "{rest}");
+}
+
+#[test]
 fn version_flag() {
     let out = mempig(&["--version"]);
     assert!(out.status.success());

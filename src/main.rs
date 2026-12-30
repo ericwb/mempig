@@ -1,13 +1,14 @@
 //! mempig - see how much memory you're using, and which processes are the pigs.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::{self, BufRead, IsTerminal, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use clap::{Args, Parser, Subcommand};
 use sysinfo::{
-    MINIMUM_CPU_UPDATE_INTERVAL, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind, Users,
+    MINIMUM_CPU_UPDATE_INTERVAL, Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind,
+    Users,
 };
 
 const PIG: &str = "\u{1F437}";
@@ -607,6 +608,33 @@ fn render(args: &ViewArgs, sys: &System, users: &Users, cpu: &CpuSampler) -> Str
 
 // ------------------------------------------------------------------ kill
 
+/// When each of these processes started. With the PID this identifies a
+/// process for good: PIDs are reused.
+fn start_times(sys: &System, procs: &[Proc]) -> HashMap<u32, u64> {
+    procs
+        .iter()
+        .filter_map(|p| Some((p.pid, sys.process(Pid::from_u32(p.pid))?.start_time())))
+        .collect()
+}
+
+/// The PIDs that no longer belong to the processes we listed: they exited,
+/// and the PID may by now be someone else's.
+fn gone_since(procs: &[Proc], started: &HashMap<u32, u64>) -> HashSet<u32> {
+    let pids: Vec<Pid> = procs.iter().map(|p| Pid::from_u32(p.pid)).collect();
+    let mut sys = System::new();
+    sys.refresh_processes_specifics(
+        ProcessesToUpdate::Some(&pids),
+        true,
+        ProcessRefreshKind::nothing(),
+    );
+    let now = start_times(&sys, procs);
+    procs
+        .iter()
+        .map(|p| p.pid)
+        .filter(|pid| now.get(pid) != started.get(pid))
+        .collect()
+}
+
 fn kill(target: &str, force: bool, yes: bool) -> i32 {
     let mut sys = System::new();
     refresh_sys(&mut sys);
@@ -631,6 +659,7 @@ fn kill(target: &str, force: bool, yes: bool) -> i32 {
     }
     victims.sort_by_key(|p| std::cmp::Reverse(p.rss));
     let total: u64 = victims.iter().map(|p| p.rss).sum();
+    let started = start_times(&sys, &victims);
     let (sig, signame) = if force {
         (libc::SIGKILL, "SIGKILL")
     } else {
@@ -666,28 +695,43 @@ fn kill(target: &str, force: bool, yes: bool) -> i32 {
         }
     }
 
+    // The answer can take a while to come: only signal what is still there.
+    let gone = if yes {
+        HashSet::new()
+    } else {
+        gone_since(&victims, &started)
+    };
     let mut failed = 0;
-    for p in &victims {
+    let mut exited = gone.len();
+    for p in victims.iter().filter(|p| !gone.contains(&p.pid)) {
         // SAFETY: kill(2) with a pid and signal number.
         if unsafe { libc::kill(p.pid as libc::pid_t, sig) } != 0 {
             let err = io::Error::last_os_error();
-            if err.raw_os_error() == Some(libc::EPERM) {
-                failed += 1;
-                eprintln!(
-                    "{}",
-                    red(&format!(
-                        "  permission denied: {} {} (try sudo)",
-                        p.pid, p.name
-                    ))
-                );
-            }
+            let why = match err.raw_os_error() {
+                Some(libc::ESRCH) => {
+                    exited += 1;
+                    continue;
+                }
+                Some(libc::EPERM) => "permission denied".to_string(),
+                _ => err.to_string(),
+            };
+            failed += 1;
+            let sudo = if err.raw_os_error() == Some(libc::EPERM) {
+                " (try sudo)"
+            } else {
+                ""
+            };
+            eprintln!("{}", red(&format!("  {why}: {} {}{sudo}", p.pid, p.name)));
         }
     }
-    let done = victims.len() - failed;
+    let done = victims.len() - failed - exited;
     if done > 0 {
         println!("Sent {signame} to {done} process(es).");
     } else {
         println!("Nothing killed.");
+    }
+    if exited > 0 {
+        println!("{exited} process(es) had already exited.");
     }
     if failed > 0 { 1 } else { 0 }
 }
