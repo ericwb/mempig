@@ -383,6 +383,14 @@ fn refresh_sys(sys: &mut System) {
     );
 }
 
+/// A process name can hold anything, including escape sequences and newlines that
+/// would redraw the terminal or fake a row. Show those as "?".
+fn printable(s: &str) -> String {
+    s.chars()
+        .map(|c| if c.is_control() { '?' } else { c })
+        .collect()
+}
+
 /// Best display name: the executable's file name, unless that looks like a
 /// version number (e.g. ~/.local/share/claude/versions/2.1.332), in which case
 /// use the first word of argv[0].
@@ -402,12 +410,12 @@ fn display_name(p: &sysinfo::Process) -> String {
             if let Some(word) = arg0.split_whitespace().next() {
                 let base = word.rsplit('/').next().unwrap_or(word);
                 if !base.is_empty() {
-                    return base.to_string();
+                    return printable(base);
                 }
             }
         }
     }
-    exe
+    printable(&exe)
 }
 
 fn processes(sys: &System, users: &Users, cpu: &CpuSampler) -> Vec<Proc> {
@@ -776,6 +784,16 @@ mod tests {
         assert_eq!(truncate("firefox", 10), "firefox");
         assert_eq!(truncate("Google Chrome Helper", 10), "Google Ch…");
         assert_eq!(truncate("Google Chrome Helper", 10).chars().count(), 10);
+    }
+
+    #[test]
+    fn control_characters_are_replaced() {
+        assert_eq!(printable("firefox"), "firefox");
+        assert_eq!(printable("Café 🐷"), "Café 🐷");
+        assert_eq!(
+            printable("zz\x1b[31mEVIL\r\nfake row\x07\u{9b}"),
+            "zz?[31mEVIL??fake row??"
+        );
     }
 
     #[test]
