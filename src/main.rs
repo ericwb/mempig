@@ -87,7 +87,7 @@ struct Cli {
 #[derive(Args)]
 struct ViewArgs {
     /// How many pigs to show
-    #[arg(short, long, default_value_t = 10)]
+    #[arg(short, long, default_value_t = 10, value_parser = count)]
     num: usize,
     /// Group processes by app name (e.g. all Chrome helpers together)
     #[arg(short, long)]
@@ -99,11 +99,28 @@ struct ViewArgs {
     #[arg(short, long, value_name = "TEXT")]
     filter: Option<String>,
     /// Refresh continuously, every SECS seconds
-    #[arg(short, long, value_name = "SECS", num_args = 0..=1, default_missing_value = "2")]
+    #[arg(short, long, value_name = "SECS", num_args = 0..=1, default_missing_value = "2",
+          value_parser = seconds)]
     watch: Option<f64>,
     /// Disable colors
     #[arg(long)]
     no_color: bool,
+}
+
+/// A sensible number of seconds: anything else can't be slept for.
+fn seconds(s: &str) -> Result<f64, String> {
+    match s.parse::<f64>() {
+        Ok(n) if (0.1..=3600.0).contains(&n) => Ok(n),
+        _ => Err("expected a number of seconds from 0.1 to 3600".into()),
+    }
+}
+
+/// How many rows to show: at least one.
+fn count(s: &str) -> Result<usize, String> {
+    match s.parse::<usize>() {
+        Ok(n) if n > 0 => Ok(n),
+        _ => Err("expected a whole number, 1 or more".into()),
+    }
 }
 
 #[derive(Subcommand)]
